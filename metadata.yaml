@@ -1,5 +1,7 @@
 homepage: "https://magicalytics.ai/"
 documentation: "https://magicalytics.ai/guides/magic-ab"
 versions:
+  - sha: 843771ae84742505879a648e98199e45e9de194d
+    changeNotes: Reports a result on every run. While sending a visitor to a variant the tag reports failure, so a Google tag sequenced after the Loader with "Don't fire if setup tag fails" ticked doesn't count the page being left.
   - sha: a930f5d890ce3acc55a4e552d520d4b89de92a60
     changeNotes: Initial release.
