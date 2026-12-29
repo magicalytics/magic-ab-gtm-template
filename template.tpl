@@ -715,14 +715,22 @@ if (!isLoader && data.testId && data.matchValue && variants.length > 1) createQu
 // The script server is fixed here (it must match the injectScript permission below); the old
 // "Script server" field is hidden and ignored.
 const host = 'https://cdn.magicalytics.ai';
-// When the visitor is being sent to a variant, never report success: if the Google tag is set to fire
-// after this tag (tag sequencing), it then doesn't send a page_view for the page being left.
-// If the script can't load, the tag reports failure and the Google tag still fires as normal.
+// Every run reports exactly one result. "Failure" means only one thing: the visitor is being sent to a
+// variant. With the Google tag sequenced after the Loader and "Don't fire Google tag if … fails" ticked,
+// that holds back the page_view for the page being left. If the script can't load (e.g. an ad blocker),
+// the tag reports success, so the Google tag still fires as normal.
 const onLoaded = function () {
-  if (copyFromWindow('__mgxRedirecting') === true) return;
+  if (copyFromWindow('__mgxRedirecting') === true) {
+    data.gtmOnFailure();
+    return;
+  }
   data.gtmOnSuccess();
 };
-injectScript(host + '/s/' + encodeUriComponent(data.licenseKey) + '.js', onLoaded, data.gtmOnFailure, 'mgx');
+const onLoadError = function () {
+  logToConsole('Magicalytics: the script could not load, so visitors see the original page (check ad blockers).');
+  data.gtmOnSuccess();
+};
+injectScript(host + '/s/' + encodeUriComponent(data.licenseKey) + '.js', onLoaded, onLoadError, 'mgx');
 
 
 ___WEB_PERMISSIONS___
@@ -992,6 +1000,20 @@ scenarios:
     runCode(mockData);
     assertThat(pushed._mgx.targeting.device).isEqualTo(['mobile', 'tablet']);
     assertThat(pushed._mgx.targeting.utm.utm_source).isEqualTo('google');
+- name: Reports failure while sending the visitor to a variant
+  code: |-
+    mock('getCookieValues', () => []);
+    mock('copyFromWindow', () => true);
+    runCode(mockData);
+    assertApi('gtmOnFailure').wasCalled();
+    assertApi('gtmOnSuccess').wasNotCalled();
+- name: Reports success when the script cannot load
+  code: |-
+    mock('getCookieValues', () => []);
+    mock('injectScript', (url, onSuccess, onFailure) => onFailure());
+    runCode(mockData);
+    assertApi('gtmOnSuccess').wasCalled();
+    assertApi('gtmOnFailure').wasNotCalled();
 setup: |-
   mock('injectScript', (url, onSuccess) => { onSuccess(); });
   const mockData = {
